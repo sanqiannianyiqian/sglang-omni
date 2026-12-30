@@ -276,7 +276,9 @@ class IndexFrontend(nn.Module):
 
     def image(self, pixels: torch.Tensor, grid: torch.Tensor) -> torch.Tensor:
         assert self.visual is not None
-        with torch.autocast("cuda", dtype=torch.bfloat16):
+        # The tower runs in BF16 on whichever device holds it; a CUDA autocast
+        # target is ignored on NPU and leaves the matmuls in FP32.
+        with torch.autocast(self.visual.device.type, dtype=torch.bfloat16):
             encoded = self.visual(
                 pixels.to(self.visual.device),
                 grid_thw=grid.to(self.visual.device),
