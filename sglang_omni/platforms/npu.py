@@ -20,9 +20,24 @@ else:
     pass
 
 
-def validate_npu_graph_environment(model_name: str) -> None:
-    """Reject Host queue settings that would stall NPU graph streams."""
-    if (
+def validate_npu_graph_environment(model_name: str, *, tp_size: int = 1) -> None:
+    """Reject Host queue settings that would break or stall NPU graph streams."""
+    if tp_size > 1:
+        # CANN 9.1 corrupts the host heap when per-stream task queues and HCCL
+        # graph capture run together, so TP>1 graphs run without a host queue.
+        if (
+            os.environ.get("PER_STREAM_QUEUE") != "1"
+            or os.environ.get("TASK_QUEUE_ENABLE", "1") != "0"
+            or os.environ.get("ASCEND_LAUNCH_BLOCKING") == "1"
+        ):
+            raise ValueError(
+                f"{model_name} NPU graphs with tp_size>1 require PER_STREAM_QUEUE=1, "
+                "TASK_QUEUE_ENABLE=0, and ASCEND_LAUNCH_BLOCKING unset or 0 "
+                "before starting the server"
+            )
+        else:
+            pass
+    elif (
         os.environ.get("PER_STREAM_QUEUE") != "1"
         or os.environ.get("TASK_QUEUE_ENABLE", "1") != "1"
         or os.environ.get("ASCEND_LAUNCH_BLOCKING") == "1"

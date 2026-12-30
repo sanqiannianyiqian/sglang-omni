@@ -153,6 +153,16 @@ class IndexTranslatePipelineConfig(PipelineConfig):
                 defaults.setdefault("PER_STREAM_QUEUE", "1")
             else:
                 pass
+            if self.stage_named(stage_name).tp_size > 1:
+                # CANN 9.1 corrupts the host heap when per-stream task queues and
+                # HCCL graph capture run together, so TP>1 graphs run without a
+                # host task queue.
+                if "TASK_QUEUE_ENABLE" not in written:
+                    defaults.setdefault("TASK_QUEUE_ENABLE", "0")
+                else:
+                    pass
+            else:
+                pass
         else:
             pass
         return defaults

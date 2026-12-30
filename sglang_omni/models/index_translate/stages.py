@@ -73,6 +73,10 @@ class TranslationEngine(AsrEngineBuilder[TranslationRequest]):
     prefill_batch_size = MAX_PREFILL_REQUESTS
     decode_coalesce_ms = 0.0
 
+    def __init__(self, *, tp_rank: int = 0, nccl_port: int | None = None) -> None:
+        self.tp_rank = tp_rank
+        self.nccl_port = nccl_port
+
     def resolve_checkpoint(self, model_path: str) -> str:
         self.root = resolve_index_package(model_path)
         self.package = OmniPackage.read(self.root)
@@ -218,6 +222,8 @@ class TranslationEngine(AsrEngineBuilder[TranslationRequest]):
         return {
             "supports_speculative_decoding": self.uses_draft,
             "enable_async_decode": self.uses_draft,
+            "tp_rank": self.tp_rank,
+            "nccl_port": self.nccl_port,
         }
 
     def validate_before_infrastructure(self, server_args: ServerArgs) -> None:
@@ -228,8 +234,9 @@ class TranslationEngine(AsrEngineBuilder[TranslationRequest]):
             or resolved.cuda_graph_config.prefill.backend != CudaGraphBackend.DISABLED
         ):
             # NPU graphs need independent Host queues so a blocked stream does not
-            # stall submission on another stream.
-            validate_npu_graph_environment(self.model_name)
+            # stall submission on another stream; TP>1 graphs also run without a
+            # host task queue to avoid the CANN 9.1 HCCL capture heap corruption.
+            validate_npu_graph_environment(self.model_name, tp_size=resolved.tp_size)
         else:
             pass
         if not resolved.disable_radix_cache or resolved.chunked_prefill_size > 0:
@@ -483,9 +490,12 @@ def create_executor(
     dtype: str,
     device: str | None = None,
     gpu_id: int | None = None,
+    tp_rank: int = 0,
+    tp_size: int = 1,
+    nccl_port: int | None = None,
     server_args_overrides: Mapping[str, object] | None = None,
 ) -> OmniScheduler[TranslationRequest]:
-    return TranslationEngine().build(
+    return TranslationEngine(tp_rank=tp_rank, nccl_port=nccl_port).build(
         (
             str(resolve_index_package(model_path, server_args_overrides))
             if server_args_overrides and server_args_overrides.get("revision")
@@ -494,5 +504,5 @@ def create_executor(
         device=device,
         gpu_id=gpu_id,
         dtype=dtype,
-        server_args_overrides=server_args_overrides,
+        server_args_overrides={**(server_args_overrides or {}), "tp_size": tp_size},
     )

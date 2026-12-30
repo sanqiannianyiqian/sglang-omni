@@ -31,6 +31,8 @@ def use_platform(monkeypatch, device_type):
     [
         ("npu", 1, None, "1", None),
         ("npu", 1, {"PER_STREAM_QUEUE": "0"}, "0", None),
+        ("npu", 2, None, "1", "0"),
+        ("npu", 2, {"TASK_QUEUE_ENABLE": "1"}, "1", "1"),
         ("cuda", 1, None, None, None),
     ],
 )
@@ -57,6 +59,9 @@ def test_stage_env_defaults(
         (True, "FULL", "BREAKABLE", None, None, 1, False),
         (True, "DISABLED", "DISABLED", None, None, 1, True),
         (False, "FULL", "BREAKABLE", None, None, 1, True),
+        (True, "FULL", "BREAKABLE", "1", "0", 2, True),
+        (True, "FULL", "BREAKABLE", "1", None, 2, False),
+        (True, "FULL", "BREAKABLE", "0", "0", 2, False),
     ],
 )
 def test_graph_startup_requires_per_stream_queue(
