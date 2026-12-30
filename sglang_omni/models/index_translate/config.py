@@ -15,6 +15,7 @@ from sglang_omni.config.schema import (
     FactoryArgs,
     PipelineConfig,
     StageConfig,
+    stage_process_name,
 )
 from sglang_omni.models.index_translate import AUDIO_LIMIT_SECONDS, IndexRequestError
 from sglang_omni.models.index_translate.package import AUDIO_FILES
@@ -133,6 +134,25 @@ class IndexTranslatePipelineConfig(PipelineConfig):
         if is_bf16_omni_on_cuda(self.model_path):
             # Capture GDN inside the prefill graph on supported backends.
             defaults.setdefault("SGLANG_ENABLE_GDN_PREFILL_GRAPH_EXTEND", "1")
+        else:
+            pass
+        if (
+            current_platform.is_npu()
+            and type(self).stage_config_cls(stage_name).engine_stage
+        ):
+            # A shared host queue lets a decode graph replay overlap the sequence
+            # length update and stall the next row; only the engine starts graphs.
+            process_name = stage_process_name(self.stage_named(stage_name))
+            written = {
+                key
+                for stage in self.stages
+                if stage_process_name(stage) == process_name
+                for key in stage.env
+            }
+            if "PER_STREAM_QUEUE" not in written:
+                defaults.setdefault("PER_STREAM_QUEUE", "1")
+            else:
+                pass
         else:
             pass
         return defaults

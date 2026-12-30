@@ -38,6 +38,7 @@ from sglang_omni.models.index_translate.sglang_model import (
 )
 from sglang_omni.models.index_translate.subtitles import SubtitleWindows
 from sglang_omni.platforms import current_platform
+from sglang_omni.platforms.npu import validate_npu_graph_environment
 from sglang_omni.proto.request import StagePayload
 from sglang_omni.scheduling.bootstrap import InfrastructureOptions
 from sglang_omni.scheduling.engine_factory import (
@@ -216,6 +217,15 @@ class TranslationEngine(AsrEngineBuilder[TranslationRequest]):
     def validate_before_infrastructure(self, server_args: ServerArgs) -> None:
         super().validate_before_infrastructure(server_args)
         resolved = resolved_view(server_args)
+        if current_platform.is_npu() and (
+            resolved.cuda_graph_config.decode.backend != CudaGraphBackend.DISABLED
+            or resolved.cuda_graph_config.prefill.backend != CudaGraphBackend.DISABLED
+        ):
+            # NPU graphs need independent Host queues so a blocked stream does not
+            # stall submission on another stream.
+            validate_npu_graph_environment(self.model_name)
+        else:
+            pass
         if not resolved.disable_radix_cache or resolved.chunked_prefill_size > 0:
             raise ValueError(
                 "Index-Translate requires a full, uncached multimodal prefill"

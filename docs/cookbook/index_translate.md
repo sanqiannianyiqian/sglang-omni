@@ -172,3 +172,18 @@ Both models raise the level of very quiet speaker references. The 2B translator 
 For English dubbing, the 2B model can repeat the source transcript on the translation line. After the transcript line, the decoder suppresses tokens containing Chinese characters, Japanese kana or Korean syllables. Check names and quoted words in the translation.
 
 The service generates a transcript and translation, reuses the audio embeddings to extract the target hidden states, and projects them into the bundled CosyVoice3 language model. With the BF16 9B package the alignment pass can share a CUDA graph with translation requests. While the translator builds or decodes other requests, it can wait up to 20 ms to group prefills. To use the original scheduling and run alignment eagerly, add `--translate.engine.enable_return_hidden_states false`. A translation that hits the output limit is rejected before synthesis. Increase `max_tokens` or supply a shorter clip. A target that exceeds the bridge's 512 positions cannot be synthesized. The native 2B distributed checkpoint loader checks the published metadata digest before loading tensor shards.
+
+## Ascend NPU
+
+Follow the [Ascend NPU installation guide](../other_platforms/installation_npu.md), then start an Omni checkpoint with the BF16 example configuration:
+
+```bash
+sgl-omni serve \
+  --model-path IndexTeam/Index-Translate-omni-2B \
+  --config examples/configs/index_translate_npu.yaml \
+  --port 8000
+```
+
+The example keeps decode graphs and breakable prefill graphs enabled, with `attention_backend: ascend` and 16 concurrent requests. The pipeline exports `PER_STREAM_QUEUE=1` before the translation stage process starts, because a shared host task queue lets a decode graph replay overlap the sequence-length update and stall the next row. Keep the queue setting at `1`, or pair any override with `disable_cuda_graph: true`. Startup rejects NPU graphs when the queue environment would deadlock them.
+
+The 2B and 9B Omni checkpoints have been run on a single Ascend 910_9362 device; the FP8 and Echo packages have not been run on NPU. The client request examples above apply unchanged; serve the BF16 checkpoints with the NPU example configuration instead of the CUDA-specific launch flags.
