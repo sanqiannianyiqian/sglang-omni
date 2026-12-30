@@ -186,4 +186,6 @@ sgl-omni serve \
 
 The example keeps decode graphs and breakable prefill graphs enabled, with `attention_backend: ascend` and 16 concurrent requests. The pipeline exports `PER_STREAM_QUEUE=1` before the translation stage process starts, because a shared host task queue lets a decode graph replay overlap the sequence-length update and stall the next row. Keep the queue setting at `1`, or pair any override with `disable_cuda_graph: true`. Startup rejects NPU graphs when the queue environment would deadlock them.
 
+The Ascend chunk GDN operator only accepts a bfloat16 SSM state, so the pipeline requests `mamba_ssm_dtype: bfloat16` on NPU while the checkpoint declares float32; CUDA keeps the checkpoint value. Pass `--translate.engine.mamba_ssm_dtype` to override the state dtype explicitly. GDN extend layers inside the prefill graphs still run eagerly, because SGLang's GDN prefill-graph extend path requires CUDA; the remaining layers run in the breakable prefill graph.
+
 The 2B and 9B Omni checkpoints have been run on a single Ascend 910_9362 device; the FP8 and Echo packages have not been run on NPU. The client request examples above apply unchanged; serve the BF16 checkpoints with the NPU example configuration instead of the CUDA-specific launch flags.
